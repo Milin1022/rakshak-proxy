@@ -2,7 +2,7 @@ const express = require("express");
 const https = require("https");
 
 const app = express();
-const GROQ_API_KEY = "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"; // paste your key
+const GROQ_API_KEY = process.env.GROQ_API_KEY; // paste your key
 
 app.use((req, res, next) => {
   res.header("Access-Control-Allow-Origin", "*");
