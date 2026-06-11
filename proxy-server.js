@@ -142,6 +142,33 @@ app.get("/fuel-prices", async (req, res) => {
   res.json({ success: true, prices: KNOWN_PRICES, source: "known (May 2026 post-hike)", live: false, updatedAt: new Date().toISOString() });
 });
 
+// ── LIVE PRICE FOR ANY CITY (goodreturns has a page per city) ────────────────
+app.get("/fuel-city/:city", async (req, res) => {
+  const raw = decodeURIComponent(req.params.city).toLowerCase().trim();
+  const alias = { bengaluru: "bangalore", "new-delhi": "delhi", bombay: "mumbai", calcutta: "kolkata", madras: "chennai", vizag: "visakhapatnam", baroda: "vadodara", gurugram: "gurgaon", trivandrum: "thiruvananthapuram" };
+  const slug = (alias[raw] || raw).replace(/[^a-z-]/g, "");
+  if (!slug) return res.status(400).json({ success: false, error: "Invalid city" });
+  try {
+    const [ph, dh] = await Promise.all([
+      get(`https://www.goodreturns.in/petrol-price-in-${slug}.html`, 12000).catch(() => ""),
+      get(`https://www.goodreturns.in/diesel-price-in-${slug}.html`, 12000).catch(() => ""),
+    ]);
+    const pt = ph.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1] || "";
+    const dt = dh.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1] || "";
+    const pm = pt.match(/(\d{2,3}\.\d{1,2})/);
+    const dm = dt.match(/(\d{2,3}\.\d{1,2})/);
+    if (!pm) throw new Error(`No live price found for "${slug}"`);
+    const petrol = parseFloat(pm[1]);
+    const diesel = dm ? parseFloat(dm[1]) : null;
+    if (petrol < 50 || petrol > 250 || (diesel && (diesel < 40 || diesel > 250 || diesel >= petrol + 30))) throw new Error("Sanity check failed");
+    console.log(`fuel-city ${slug}: petrol=${petrol} diesel=${diesel}`);
+    res.json({ success: true, city: slug, petrol, diesel, source: "goodreturns.in", live: true, updatedAt: new Date().toISOString() });
+  } catch (e) {
+    console.log(`fuel-city ${slug} failed: ${e.message}`);
+    res.status(404).json({ success: false, error: e.message });
+  }
+});
+
 // ── DEBUG endpoint ────────────────────────────────────────────────────────────
 app.get("/debug-fuel/:slug", async (req, res) => {
   try {
